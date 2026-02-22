@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Poly Price Tracker — Live Polymarket BTC Odds in Your Sidebar</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --orange:  #f7931a;
+    --orange2: #f0720c;
+    --black:   #0a0a0a;
+    --dark:    #111111;
+    --card:    #161616;
+    --border:  #222222;
+    --text:    #e8e8e8;
+    --muted:   #666666;
+    --yes:     #00c27a;
+    --no:      #ff4444;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Syne', sans-serif;
+    background: var(--black);
+    color: var(--text);
+    overflow-x: hidden;
+  }
+
+  /* ── Noise texture overlay ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.4;
+  }
+
+  /* ── Nav ── */
+  nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 48px;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+    background: rgba(10,10,10,0.85);
+    backdrop-filter: blur(20px);
+  }
+
+  .nav-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .nav-logo .btc {
+    width: 32px; height: 32px;
+    background: linear-gradient(135deg, var(--orange), var(--orange2));
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+
+  nav a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+    transition: color 0.2s;
+  }
+  nav a:hover { color: var(--text); }
+
+  .nav-links { display: flex; gap: 32px; align-items: center; }
+
+  .nav-cta {
+    background: linear-gradient(135deg, var(--orange), var(--orange2)) !important;
+    color: #000 !important;
+    padding: 8px 20px;
+    border-radius: 8px;
+    font-weight: 700 !important;
+  }
+
+  /* ── Hero ── */
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 120px 24px 80px;
+    position: relative;
+  }
+
+  .hero-glow {
+    position: absolute;
+    top: 20%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 600px; height: 400px;
+    background: radial-gradient(ellipse, rgba(247,147,26,0.15) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(247,147,26,0.1);
+    border: 1px solid rgba(247,147,26,0.3);
+    color: var(--orange);
+    padding: 6px 16px;
+    border-radius: 100px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 32px;
+    animation: fadeup 0.6s ease both;
+  }
+
+  .hero h1 {
+    font-size: clamp(48px, 8vw, 96px);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    margin-bottom: 24px;
+    animation: fadeup 0.6s 0.1s ease both;
+  }
+
+  .hero h1 .accent {
+    background: linear-gradient(135deg, var(--orange), #ffd166);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .hero-sub {
+    font-size: 20px;
+    color: var(--muted);
+    max-width: 540px;
+    line-height: 1.6;
+    font-weight: 400;
+    margin-bottom: 48px;
+    animation: fadeup 0.6s 0.2s ease both;
+  }
+
+  .hero-buttons {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    animation: fadeup 0.6s 0.3s ease both;
+  }
+
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: linear-gradient(135deg, var(--orange), var(--orange2));
+    color: #000;
+    font-family: 'Syne', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    padding: 16px 32px;
+    border-radius: 12px;
+    text-decoration: none;
+    border: none;
+    cursor: pointer;
+    transition: transform 0.2s, opacity 0.2s;
+    box-shadow: 0 8px 32px rgba(247,147,26,0.3);
+  }
+  .btn-primary:hover { transform: translateY(-2px); opacity: 0.9; }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-family: 'Syne', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: color 0.2s;
+  }
+  .btn-secondary:hover { color: var(--text); }
+
+  /* ── Mockup ── */
+  .mockup-section {
+    display: flex;
+    justify-content: center;
+    padding: 0 24px 120px;
+    animation: fadeup 0.8s 0.4s ease both;
+  }
+
+  .mockup {
+    width: 320px;
+    background: #fff;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 40px 120px rgba(0,0,0,0.8), 0 0 0 1px rgba(255,255,255,0.05);
+  }
+
+  .mockup-header {
+    background: linear-gradient(135deg, #f7931a, #f0720c);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mockup-header .logo-text {
+    color: #fff;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+  }
+
+  .mockup-tfs {
+    display: flex;
+    gap: 4px;
+  }
+
+  .mockup-tf {
+    background: rgba(255,255,255,0.2);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 3px 7px;
+    border-radius: 4px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .mockup-tf.active { background: rgba(255,255,255,0.9); color: #f7931a; }
+
+  .mockup-body { padding: 12px; background: #f7f8fa; }
+
+  .mockup-card {
+    background: #fff;
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 8px;
+    border: 1px solid #eee;
+  }
+
+  .mockup-card-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: #1a1d2e;
+    margin-bottom: 8px;
+    font-family: 'Syne', sans-serif;
+  }
+
+  .mockup-prices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .mockup-yes {
+    background: rgba(0,194,122,0.1);
+    border: 1px solid rgba(0,194,122,0.3);
+    border-radius: 6px;
+    padding: 6px;
+    text-align: center;
+  }
+
+  .mockup-no {
+    background: rgba(255,68,68,0.1);
+    border: 1px solid rgba(255,68,68,0.3);
+    border-radius: 6px;
+    padding: 6px;
+    text-align: center;
+  }
+
+  .mockup-label {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .mockup-yes .mockup-label { color: #00a651; }
+  .mockup-no  .mockup-label { color: #e53935; }
+
+  .mockup-val {
+    font-size: 18px;
+    font-weight: 800;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .mockup-yes .mockup-val { color: #00a651; }
+  .mockup-no  .mockup-val { color: #e53935; }
+
+  .mockup-ptb {
+    background: #f0f0f0;
+    border-radius: 5px;
+    padding: 4px 8px;
+    font-size: 9px;
+    font-family: 'JetBrains Mono', monospace;
+    color: #666;
+    text-align: center;
+  }
+
+  .mockup-footer {
+    padding: 8px 12px;
+    background: #fff;
+    border-top: 1px solid #eee;
+    font-size: 9px;
+    color: #999;
+    font-family: 'JetBrains Mono', monospace;
+    text-align: center;
+  }
+
+  /* ── Why section ── */
+  .section {
+    padding: 120px 48px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+
+  .section-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--orange);
+    margin-bottom: 16px;
+  }
+
+  .section-title {
+    font-size: clamp(32px, 5vw, 56px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    margin-bottom: 64px;
+  }
+
+  .compare-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+
+  .compare-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+  }
+
+  .compare-card.good { border-color: rgba(0,194,122,0.3); }
+  .compare-card.bad  { border-color: rgba(255,68,68,0.2); }
+
+  .compare-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 4px 12px;
+    border-radius: 100px;
+    margin-bottom: 20px;
+  }
+
+  .compare-card.good .compare-tag { background: rgba(0,194,122,0.1); color: var(--yes); }
+  .compare-card.bad  .compare-tag { background: rgba(255,68,68,0.1);  color: var(--no);  }
+
+  .compare-card h3 {
+    font-size: 22px;
+    font-weight: 700;
+    margin-bottom: 20px;
+    letter-spacing: -0.02em;
+  }
+
+  .compare-list { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+
+  .compare-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 15px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .compare-list li .icon { flex-shrink: 0; margin-top: 2px; }
+
+  /* ── Features ── */
+  .features-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+
+  .feature-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+
+  .feature-card:hover {
+    border-color: rgba(247,147,26,0.3);
+    transform: translateY(-4px);
+  }
+
+  .feature-icon {
+    width: 44px; height: 44px;
+    background: rgba(247,147,26,0.1);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+    margin-bottom: 16px;
+  }
+
+  .feature-card h3 {
+    font-size: 17px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    letter-spacing: -0.01em;
+  }
+
+  .feature-card p {
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  /* ── CTA banner ── */
+  .cta-section {
+    margin: 0 48px 120px;
+    background: linear-gradient(135deg, rgba(247,147,26,0.15), rgba(240,114,12,0.05));
+    border: 1px solid rgba(247,147,26,0.2);
+    border-radius: 24px;
+    padding: 80px 48px;
+    text-align: center;
+  }
+
+  .cta-section h2 {
+    font-size: clamp(28px, 4vw, 48px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    margin-bottom: 16px;
+  }
+
+  .cta-section p {
+    color: var(--muted);
+    font-size: 18px;
+    margin-bottom: 40px;
+  }
+
+  /* ── Privacy Policy ── */
+  .privacy-section {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 120px 48px;
+  }
+
+  .privacy-section h2 {
+    font-size: 40px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    margin-bottom: 8px;
+  }
+
+  .privacy-updated {
+    color: var(--muted);
+    font-size: 13px;
+    font-family: 'JetBrains Mono', monospace;
+    margin-bottom: 48px;
+    padding-bottom: 48px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .privacy-section h3 {
+    font-size: 20px;
+    font-weight: 700;
+    margin: 40px 0 16px;
+    color: var(--orange);
+    letter-spacing: -0.01em;
+  }
+
+  .privacy-section p, .privacy-section li {
+    font-size: 15px;
+    color: var(--muted);
+    line-height: 1.8;
+  }
+
+  .privacy-section ul {
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 12px 0;
+  }
+
+  .privacy-section li { color: var(--muted); }
+
+  .privacy-section strong { color: var(--text); font-weight: 600; }
+
+  .privacy-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 20px 0;
+    font-size: 14px;
+  }
+
+  .privacy-table th {
+    text-align: left;
+    padding: 10px 16px;
+    background: var(--card);
+    color: var(--text);
+    font-weight: 700;
+    border: 1px solid var(--border);
+  }
+
+  .privacy-table td {
+    padding: 10px 16px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  .privacy-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+  /* ── Footer ── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 40px 48px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  footer a { color: var(--muted); text-decoration: none; }
+  footer a:hover { color: var(--text); }
+
+  /* ── Divider ── */
+  .divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--border), transparent);
+    margin: 0 48px;
+  }
+
+  /* ── Animations ── */
+  @keyframes fadeup {
+    from { opacity: 0; transform: translateY(24px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Ticker animation ── */
+  .live-dot {
+    width: 7px; height: 7px;
+    background: var(--yes);
+    border-radius: 50%;
+    display: inline-block;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50%       { opacity: 0.4; transform: scale(0.8); }
+  }
+
+  @media (max-width: 768px) {
+    nav { padding: 16px 24px; }
+    .nav-links { display: none; }
+    .section { padding: 80px 24px; }
+    .compare-grid { grid-template-columns: 1fr; }
+    .features-grid { grid-template-columns: 1fr; }
+    .cta-section { margin: 0 24px 80px; padding: 48px 24px; }
+    footer { flex-direction: column; gap: 16px; text-align: center; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Nav -->
+<nav>
+  <div class="nav-logo">
+    <div class="btc">₿</div>
+    PolyBTC Tracker
+  </div>
+  <div class="nav-links">
+    <a href="#features">Features</a>
+    <a href="#why">Why us</a>
+    <a href="#privacy">Privacy</a>
+    <a href="https://chromewebstore.google.com/detail/YOUR_EXTENSION_ID" class="nav-cta">Add to Chrome — Free</a>
+  </div>
+</nav>
+
+<!-- Hero -->
+<section class="hero">
+  <div class="hero-glow"></div>
+
+  <div class="hero-badge">
+    <span class="live-dot"></span>
+    Live BTC Market Data
+  </div>
+
+  <h1>
+    Polymarket prices.<br>
+    <span class="accent">No freeze. No wait.</span>
+  </h1>
+
+  <p class="hero-sub">
+    The Polymarket site freezes, lags, and wastes your time.
+    Get live BTC prediction odds instantly in your sidebar —
+    one click, zero loading.
+  </p>
+
+  <div class="hero-buttons">
+    <a href="https://chromewebstore.google.com/detail/YOUR_EXTENSION_ID" class="btn-primary">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z"/></svg>
+      Add to Chrome — It's Free
+    </a>
+    <a href="#features" class="btn-secondary">
+      See how it works →
+    </a>
+  </div>
+</section>
+
+<!-- Mockup -->
+<div class="mockup-section">
+  <div class="mockup">
+    <div class="mockup-header">
+      <div class="logo-text">⚡ PolyBTC Tracker</div>
+      <div class="mockup-tfs">
+        <div class="mockup-tf">5m</div>
+        <div class="mockup-tf active">15m</div>
+        <div class="mockup-tf">1h</div>
+        <div class="mockup-tf">4h</div>
+      </div>
+    </div>
+    <div class="mockup-body">
+      <div class="mockup-card">
+        <div class="mockup-card-title">Will BTC close above $97,000 on Jan 15?</div>
+        <div class="mockup-prices">
+          <div class="mockup-yes">
+            <div class="mockup-label">YES</div>
+            <div class="mockup-val">62¢</div>
+          </div>
+          <div class="mockup-no">
+            <div class="mockup-label">NO</div>
+            <div class="mockup-val">38¢</div>
+          </div>
+        </div>
+        <div class="mockup-ptb">Price to beat: $96,842.00</div>
+      </div>
+      <div class="mockup-card">
+        <div class="mockup-card-title">Will BTC exceed $100,000 this week?</div>
+        <div class="mockup-prices">
+          <div class="mockup-yes">
+            <div class="mockup-label">YES</div>
+            <div class="mockup-val">41¢</div>
+          </div>
+          <div class="mockup-no">
+            <div class="mockup-label">NO</div>
+            <div class="mockup-val">59¢</div>
+          </div>
+        </div>
+        <div class="mockup-ptb">Price to beat: $98,120.00</div>
+      </div>
+    </div>
+    <div class="mockup-footer">Updated just now · 15m window</div>
+  </div>
+</div>
+
+<div class="divider"></div>
+
+<!-- Why section -->
+<section class="section" id="why">
+  <div class="section-label">The problem</div>
+  <div class="section-title">Polymarket is painful.<br>We fixed it.</div>
+
+  <div class="compare-grid">
+    <div class="compare-card bad">
+      <span class="compare-tag">Polymarket Website</span>
+      <h3>Slow, laggy, frustrating</h3>
+      <ul class="compare-list">
+        <li><span class="icon" style="color:var(--no)">✕</span> Freezes mid-session constantly</li>
+        <li><span class="icon" style="color:var(--no)">✕</span> 5–10 second load times just to see prices</li>
+        <li><span class="icon" style="color:var(--no)">✕</span> Have to navigate away from what you're doing</li>
+        <li><span class="icon" style="color:var(--no)">✕</span> Cluttered UI buries the numbers you need</li>
+        <li><span class="icon" style="color:var(--no)">✕</span> No price-to-beat visible at a glance</li>
+      </ul>
+    </div>
+    <div class="compare-card good">
+      <span class="compare-tag">PolyBTC Tracker</span>
+      <h3>Instant. Always there.</h3>
+      <ul class="compare-list">
+        <li><span class="icon" style="color:var(--yes)">✓</span> Opens in under a second, every time</li>
+        <li><span class="icon" style="color:var(--yes)">✓</span> Live prices updating every second</li>
+        <li><span class="icon" style="color:var(--yes)">✓</span> Stays in sidebar while you browse anything</li>
+        <li><span class="icon" style="color:var(--yes)">✓</span> Clean, focused — only what matters</li>
+        <li><span class="icon" style="color:var(--yes)">✓</span> Price-to-beat front and center</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- Features -->
+<section class="section" id="features">
+  <div class="section-label">Features</div>
+  <div class="section-title">Everything you need.<br>Nothing you don't.</div>
+
+  <div class="features-grid">
+    <div class="feature-card">
+      <div class="feature-icon">⚡</div>
+      <h3>Live prices every second</h3>
+      <p>YES/NO odds update in real time pulled directly from Polymarket's live API. No manual refresh needed.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🎯</div>
+      <h3>Price to beat</h3>
+      <p>See exactly what BTC price was at window open so you know whether you're winning or losing right now.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">⏱</div>
+      <h3>All timeframes</h3>
+      <p>Switch between 5m, 15m, 1h, 4h and Daily markets instantly with one click. All active windows covered.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">📌</div>
+      <h3>Always in sidebar</h3>
+      <p>Pin it to your browser. Monitor markets while you read news, trade on the site, or do anything else.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🔒</div>
+      <h3>No account needed</h3>
+      <p>Install and go. No login, no signup, no Polymarket account required to use the tracker.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">₿</div>
+      <h3>BTC focused</h3>
+      <p>Built specifically for BTC prediction markets. Clean and fast because it does one thing and does it well.</p>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<div class="cta-section">
+  <h2>Stop waiting for Polymarket to load.</h2>
+  <p>Join traders who already use PolyBTC Tracker to stay ahead.</p>
+  <a href="https://chromewebstore.google.com/detail/YOUR_EXTENSION_ID" class="btn-primary">
+    Add to Chrome — Free
+  </a>
+</div>
+
+<div class="divider"></div>
+
+<!-- Privacy Policy -->
+<section class="privacy-section" id="privacy">
+  <h2>Privacy Policy</h2>
+  <p class="privacy-updated">Last updated: February 2026</p>
+
+  <h3>What we collect</h3>
+  <p>PolyBTC Tracker collects the following anonymous data to measure usage and improve the extension:</p>
+
+  <table class="privacy-table">
+    <tr>
+      <th>Data</th>
+      <th>What it is</th>
+      <th>Why we collect it</th>
+    </tr>
+    <tr>
+      <td><strong>Anonymous ID</strong></td>
+      <td>Random UUID generated on your device at install</td>
+      <td>Count unique installs and active users</td>
+    </tr>
+    <tr>
+      <td><strong>Active usage time</strong></td>
+      <td>Seconds the sidebar is actively in use per day</td>
+      <td>Understand engagement, improve the product</td>
+    </tr>
+    <tr>
+      <td><strong>Preferred timeframe</strong></td>
+      <td>Which market window you use most (5m, 15m etc)</td>
+      <td>Know which features matter most</td>
+    </tr>
+    <tr>
+      <td><strong>Browser language</strong></td>
+      <td>e.g. "en-US" — collected once at install</td>
+      <td>Understand our audience geography</td>
+    </tr>
+    <tr>
+      <td><strong>Extension version</strong></td>
+      <td>Which version you are running</td>
+      <td>Track adoption of updates</td>
+    </tr>
+  </table>
+
+  <h3>What we do NOT collect</h3>
+  <ul>
+    <li>No name, email, or any personally identifiable information</li>
+    <li>No browsing history or websites you visit</li>
+    <li>No Polymarket account details or trade history</li>
+    <li>No financial data of any kind</li>
+    <li>No IP addresses</li>
+    <li>No device fingerprinting</li>
+  </ul>
+
+  <h3>How data is stored</h3>
+  <p>The anonymous ID is stored locally on your device in Chrome's extension storage (<code>chrome.storage.local</code>). This storage is never cleared by "clear browsing data" — only by uninstalling the extension. Usage data is sent to our secure backend database hosted on Render. No data is shared with any third party.</p>
+
+  <h3>Third parties</h3>
+  <p>We do not sell, rent, or share data with any third parties. We do not use Google Analytics or any other third-party analytics service. Market price data is fetched from Polymarket's public API — please refer to <a href="https://polymarket.com/privacy-policy" style="color:var(--orange)">Polymarket's privacy policy</a> for their data practices.</p>
+
+  <h3>Data deletion</h3>
+  <p>Because we only store anonymous IDs with no connection to your identity, we cannot identify which records belong to you. Uninstalling the extension removes your anonymous ID from your device. The corresponding anonymous records on our server remain but cannot be linked to any individual.</p>
+
+  <h3>Changes</h3>
+  <p>If we make significant changes to what data we collect we will update this policy and the extension version. Continued use after changes constitutes acceptance of the updated policy.</p>
+
+  <h3>Contact</h3>
+  <p>Questions about this privacy policy? Contact us at: <a href="realdreamgame@gmail.com" style="color:var(--orange)">your@email.com</a></p>
+</section>
+
+<!-- Footer -->
+<footer>
+  <div class="nav-logo">
+    <div class="btc" style="width:24px;height:24px;font-size:12px;">₿</div>
+    PolyBTC Tracker
+  </div>
+  <div style="display:flex;gap:24px;">
+    <a href="#privacy">Privacy Policy</a>
+    <a href="https://x.com/d_rust_dev">X / Twitter</a>
+    <a href="https://chromewebstore.google.com/detail/YOUR_EXTENSION_ID">Chrome Store</a>
+  </div>
+  <div>© 2026 PolyBTC Tracker. All rights reserved.</div>
+</footer>
+
+</body>
+</html>
